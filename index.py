@@ -18,7 +18,8 @@ NS = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 BAND_FOR_CLOUD_TOP_TEMP = "C13"
 CENTER_LAT = -26.433762672476718
 CENTER_LON = -49.155365858144634
-RADIUS_KM = 100.0
+RADIUS_KM = 30.0
+ZOOM_FACTOR = 3.0
 # Proxy thresholds from IR cloud-top brightness temperature (C13).
 # 235 K (~ -38.15 C) is commonly used as deep-convection indicator.
 RAIN_BT_THRESHOLD_C = -38.15
@@ -214,11 +215,37 @@ def open_image_from_nc(nc_path: Path) -> None:
 
         plt.figure(figsize=(8, 8))
         img = plt.imshow(temp_region_c, cmap="turbo", vmin=-90, vmax=40)
+        # Focus the view on the valid masked region instead of the image center.
+        ys, xs = np.where(np.isfinite(temp_region_c))
+        if ys.size > 0 and xs.size > 0:
+            xmin, xmax = int(xs.min()), int(xs.max())
+            ymin, ymax = int(ys.min()), int(ys.max())
+            center_x = (xmin + xmax) // 2
+            center_y = (ymin + ymax) // 2
+            region_w = max(1, xmax - xmin + 1)
+            region_h = max(1, ymax - ymin + 1)
+
+            # ZOOM_FACTOR:
+            # 1.0 = more context around the selected region
+            # >1.0 = progressively closer zoom on the selected region
+            context_scale = max(0.25, 2.0 / ZOOM_FACTOR)
+            half_w = max(30, int(region_w * context_scale))
+            half_h = max(30, int(region_h * context_scale))
+
+            width = temp_region_c.shape[1]
+            height = temp_region_c.shape[0]
+            x0 = max(0, center_x - half_w)
+            x1 = min(width - 1, center_x + half_w)
+            y0 = max(0, center_y - half_h)
+            y1 = min(height - 1, center_y + half_h)
+
+            plt.xlim(x0, x1)
+            plt.ylim(y1, y0)
         cbar = plt.colorbar(img)
         cbar.set_label("Temperatura de brilho no topo das nuvens (°C)")
         plt.title(
             f"GOES-19 {PRODUCT} {BAND_FOR_CLOUD_TOP_TEMP} - Topo de nuvem (°C)\n"
-            f"Centro: ({CENTER_LAT}, {CENTER_LON}) | Raio: {RADIUS_KM} km"
+            f"Centro: ({CENTER_LAT}, {CENTER_LON}) | Raio: {RADIUS_KM} km | Zoom: {ZOOM_FACTOR}x"
         )
         plt.tight_layout()
         plt.show()
