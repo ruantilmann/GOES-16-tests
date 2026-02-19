@@ -1,0 +1,5 @@
+﻿numpy
+pyproj
+xarray
+matplotlib
+netcdf4
